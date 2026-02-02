@@ -1,0 +1,79 @@
+FROM node:22-bookworm
+
+ENV DEBIAN_FRONTEND=noninteractive
+
+# Install Bun (required for build scripts)
+RUN curl -fsSL https://bun.sh/install | bash
+ENV PATH="/root/.bun/bin:${PATH}"
+
+RUN corepack enable
+
+# Sandbox tooling (from Dockerfile.sandbox)
+# Browser tooling (from Dockerfile.sandbox-browser)
+# Plus uv for Python script execution
+RUN apt-get update \
+  && apt-get install -y --no-install-recommends \
+    chromium \
+    fonts-liberation \
+    fonts-noto-color-emoji \
+    jq \
+    novnc \
+    ripgrep \
+    socat \
+    websockify \
+    x11vnc \
+    xvfb \
+  && rm -rf /var/lib/apt/lists/*
+
+# Install uv
+RUN curl -LsSf https://astral.sh/uv/install.sh | sh
+ENV PATH="/root/.local/bin:${PATH}"
+
+WORKDIR /app
+
+COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
+COPY ui/package.json ./ui/package.json
+COPY patches ./patches
+COPY scripts ./scripts
+
+RUN pnpm install --frozen-lockfile
+
+COPY . .
+RUN OPENCLAW_A2UI_SKIP_MISSING=1 pnpm build
+# Force pnpm for UI build (Bun may fail on ARM/Synology architectures)
+ENV OPENCLAW_PREFER_PNPM=1
+RUN pnpm ui:build
+
+# Copy browser entrypoint for optional use
+RUN chmod +x /app/scripts/sandbox-browser-entrypoint.sh
+
+ENV NODE_ENV=production
+
+# uv/bun were installed as root; copy them into node user's PATH
+RUN cp /root/.bun/bin/bun /usr/local/bin/bun \
+  && cp /root/.local/bin/uv /usr/local/bin/uv \
+  && cp /root/.local/bin/uvx /usr/local/bin/uvx
+
+# Make an alias script called openclaw
+RUN echo '#!/usr/bin/env bash\nnode /app/dist/index.js $@' > /usr/local/bin/openclaw \
+  && chmod ugo+rx /usr/local/bin/openclaw
+
+# Set up home for linuxbrew
+RUN mkdir -p /home/linuxbrew/.linuxbrew && chmod -R ugo+rw /home/linuxbrew
+
+# Security hardening: Run as non-root user
+USER node
+
+# Install homebrew for plugin/tool management in user space
+RUN export NONINTERACTIVE=1 \
+  && bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"
+ENV PATH="${PATH}:/home/linuxbrew/.linuxbrew/bin"
+
+# Start gateway server with default config.
+# Binds to loopback (127.0.0.1) by default for security.
+#
+# For container platforms requiring external health checks:
+#   1. Set OPENCLAW_GATEWAY_TOKEN or OPENCLAW_GATEWAY_PASSWORD env var
+#   2. Override CMD: ["node","dist/index.js","gateway","--allow-unconfigured","--bind","lan"]
+ENTRYPOINT ["node", "dist/index.js"]
+CMD ["gateway", "--allow-unconfigured"]
