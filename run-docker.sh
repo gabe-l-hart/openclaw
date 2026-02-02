@@ -13,9 +13,7 @@ mkdir -p $brew_mount
 
 # Pre-create a symlink in the mounted brew bin dir
 mkdir -p $brew_mount/bin
-if ! [ -e $brew_mount/bin/brew ]; then
-    ln -s /home/linuxbrew/.linuxbrew/Homebrew/bin/brew $brew_mount/bin/brew
-fi
+ln -s /home/linuxbrew/.linuxbrew/Homebrew/bin/brew $brew_mount/bin/brew 2>/dev/null
 
 docker run --rm -it \
     --name openclaw \
@@ -27,6 +25,7 @@ docker run --rm -it \
     -v $brew_mount/Cellar:/home/linuxbrew/.linuxbrew/Cellar \
     -v $brew_mount/Caskroom:/home/linuxbrew/.linuxbrew/Caskroom \
     -v $brew_mount/bin:/home/linuxbrew/.linuxbrew/bin \
+    -e GITHUB_TOKEN=$GITHUB_PUBLIC_READ_ONLY_TOKEN \
     --add-host=host.docker.internal:host-gateway \
     --cap-drop=ALL \
     -p 18789:18789 \
