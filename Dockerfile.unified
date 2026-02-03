@@ -55,7 +55,7 @@ RUN cp /root/.bun/bin/bun /usr/local/bin/bun \
   && cp /root/.local/bin/uvx /usr/local/bin/uvx
 
 # Make an alias script called openclaw
-RUN echo '#!/usr/bin/env bash\nnode /app/dist/index.js $@' > /usr/local/bin/openclaw \
+RUN echo '#!/usr/bin/env bash\nnode /app/dist/index.js "$@"' > /usr/local/bin/openclaw \
   && chmod ugo+rx /usr/local/bin/openclaw
 
 # Set up home for linuxbrew
